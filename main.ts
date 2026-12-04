@@ -5,7 +5,7 @@
 // MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { cpSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier, DossierError, type DossierCaps } from './vendor/makefun-game.ts';
@@ -38,8 +38,18 @@ try {
   const shotNames = existsSync(join(here, 'screenshots'))
     ? readdirSync(join(here, 'screenshots')).filter((n) => !n.startsWith('.')).sort()
     : [];
+  // The scorer also refuses more than 4 screenshots or any one over
+  // 256 KiB, so fail here with the file named instead of inside
+  // buildDossier.
+  const oversize = shotNames.filter((n) => statSync(join(here, 'screenshots', n)).size > 262144);
   if (shotNames.length < 3) {
     console.error(`main.ts: screenshots/ holds ${shotNames.length} image(s); the entry needs 3 or 4.`);
+    process.exitCode = 1;
+  } else if (shotNames.length > 4) {
+    console.error(`main.ts: screenshots/ holds ${shotNames.length} image(s); the entry allows at most 4.`);
+    process.exitCode = 1;
+  } else if (oversize.length > 0) {
+    console.error(`main.ts: screenshot(s) over the 256 KiB cap: ${oversize.join(', ')}.`);
     process.exitCode = 1;
   } else {
     const dossier = buildDossier(out, caps);
